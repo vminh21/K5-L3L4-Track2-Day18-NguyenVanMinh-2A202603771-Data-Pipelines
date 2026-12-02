@@ -1,0 +1,24 @@
+=== LAB 18 Smoke Run ===
+[M1 Delete Visibility]  batch_rows=9 | batch_saw_delete=False | batch_saw_intermediate_failed=False
+                        cdc_events=15 | cdc_delete_events=1 | tombstones=1 | hop_statuses=['CREATED', 'IN_TRANSIT', 'DELIVERY_FAILED', 'COD_COLLECTED']
+[M2 Outbox Atomic]      committed=True | orders=1 | outbox=1
+[M2 Outbox Rollback]    error='Injected failure after writing order LX-SMOKE-2 and before writing its outbox event'
+                        orders=0 | outbox=0
+[M2 Outbox Router]      topic=logix.outbox.event.Shipment | key=LX-SMOKE-1 | partition=2 | headers={'event_id': 'evt-smoke-1', 'event_type': 'ShipmentCreated'}
+[M3 Crash & Replay]     crash_after_n=4
+  1) merge, no crash    : count=5 total=2650000 sha256=f5f296713454475e004e49ab7498628792136ceb80a7d33386b326610398fa56
+  2) merge, crash+replay: count=5 total=2650000 sha256=f5f296713454475e004e49ab7498628792136ceb80a7d33386b326610398fa56 replayed=14
+  3) append, no crash   : count=12 total=7850000 sha256=36500a95a427a657bf933683aac3d732066c0058c726718eccfc95d3eb9b17a9
+  4) append, crash+replay: count=16 total=10900000 sha256=dee53df504e0ee3aac0a9cf1693b59cbd8e6546148a0b3c4fa2dfb324e94b65b replayed=14
+  merge_matches_golden=True | append_corrupted=True | replay_extra_rows=4 | replay_extra_cod_vnd=3050000
+[M4 Slot Hygiene]       lag_while_paused=50918 (threshold 32768) | alert_triggered=True
+                        lag_after_heartbeat=0 | retained_before_drop=51087 | retained_after_drop=0
+[M5 Schema BACKWARD]    v1_baseline: compatible=True version=1 breaking=[]
+                          - No previous schema for 'logix.public.cod_shipments-value'; registered as baseline
+[M5 Schema BACKWARD]    v2_additive_with_default: compatible=True version=2 breaking=[]
+                          - Only additive changes with defaults; BACKWARD compatible
+[M5 Schema BACKWARD]    v3_breaking_required_no_default: compatible=False version=None breaking=['customs_clearance_code']
+                          - New field 'customs_clearance_code' is required without a default; old records lack it so a new consumer cannot fill it
+[M5 Schema BACKWARD]    v4_breaking_type_change: compatible=False version=None breaking=['cod_amount_vnd']
+                          - Field 'cod_amount_vnd' changed type int -> string; old data cannot be read with the new type
+Smoke run finished without crashing.
